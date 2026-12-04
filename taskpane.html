@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Seoi6 Finances</title>
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-<script src="analyzer.js?v=2"></script>
+<script src="analyzer.js?v=3"></script>
 <style>
   :root { --brand:#9a5b2e; --brand-d:#7a4520; --bg:#fbf7f2; --line:#e7ddd2; --ink:#2b2118; --muted:#7b6d60; --red:#b4472b; --amber:#b7791f; --green:#2f7d4f; }
   * { box-sizing:border-box; }
@@ -46,13 +46,14 @@
 </header>
 <main>
   <button class="go" id="go">一键分析考勤 Analyze attendance</button>
-  <p class="hint">先在 Excel 打开财务导出的钉钉考勤报表，再按上面的按钮。结果会写到三个新工作表：<b>考勤分析</b>、<b>异常明细</b>、<b>每日标签</b>。原来的表不会被改动。<br>Open the DingTalk export first, then click. Results go into three new sheets; your original sheets are not changed.</p>
+  <p class="hint">先在 Excel 打开财务导出的钉钉考勤报表，再按上面的按钮。结果会写到新工作表：<b>打印报告</b>（可直接打印给管理层）、<b>考勤分析</b>、<b>异常明细</b>、<b>每日标签</b>。原来的表不会被改动。<br>Open the DingTalk export first, then click. Results go into new sheets, including a print-ready report; your original sheets are not changed.</p>
   <div class="msg" id="msg"></div>
 
   <div id="out">
     <h3 id="period"></h3>
     <div class="chips" id="chips"></div>
     <div class="row">
+      <button class="btn2" data-go="打印报告">打印报告 Report</button>
       <button class="btn2" data-go="考勤分析">员工评级 Staff</button>
       <button class="btn2" data-go="异常明细">异常 Anomalies</button>
       <button class="btn2" data-go="每日标签">每日 Daily</button>
@@ -74,7 +75,7 @@
 </main>
 
 <script>
-const OUT = { staff: "考勤分析", anom: "异常明细", daily: "每日标签" };
+const OUT = { report: "打印报告", staff: "考勤分析", anom: "异常明细", daily: "每日标签" };
 const OUT_NAMES = Object.values(OUT);
 const OPT_KEYS = [["o1", "longShiftH"], ["o2", "shortShiftH"], ["o3", "frequentIssue"], ["o4", "streakDays"]];
 const LABEL_FILL = { "问题 Problem": "#F6D5CC", "需关注 Watch": "#FBE7C2", "基本正常 Mostly OK": "#FFF7DA", "正常(有请假) OK, had leave": "#E6F0E8", "全勤 Perfect": "#D7EBDD" };
@@ -164,13 +165,123 @@ async function run() {
         s.freezePanes.freezeRows(1);
       });
 
-      ctx.workbook.worksheets.getItem(OUT.staff).activate();
+      await buildReport(ctx, res, readOpts());
+      ctx.workbook.worksheets.getItem(OUT.report).activate();
       await ctx.sync();
       show(res);
       say(`✓ 分析完成：${res.persons.length} 位员工，${res.anomalies.length} 条异常。Done: ${res.persons.length} staff, ${res.anomalies.length} anomalies.`);
     });
   } catch (e) { console.error(e); say("出错了 Something went wrong: " + esc(e.message), false); }
   finally { btn.disabled = false; btn.textContent = "一键分析考勤 Analyze attendance"; }
+}
+
+// ---------- printable one-page-wide report for management ----------
+const shortLabel = l => l.split(" ")[0].replace("正常(有请假)", "正常(请假)");
+function groupAnoms(res, minSev) {
+  const g = new Map();
+  for (const a of res.anomalies.filter(a => a.sev >= minSev)) {
+    const k = a.name + "|" + a.type; if (!g.has(k)) g.set(k, { name: a.name, type: a.type.split(" ")[0], sev: a.sev, n: 0, dates: [], detail: a.detail });
+    const x = g.get(k); x.n++; if (/^\d{4}-/.test(a.date)) x.dates.push(a.date.slice(5)); x.sev = Math.max(x.sev, a.sev);
+  }
+  return [...g.values()].sort((a, b) => b.sev - a.sev || b.n - a.n);
+}
+function advice(p, res, o) {
+  if (/离职/.test(p.name)) return "已离职：核对最终考勤与工资即可";
+  const out = [];
+  if (p.absent) out.push(`旷工 ${p.absent} 次：约谈本人，按公司制度处理`);
+  if (p.missing >= o.frequentIssue) out.push(`缺卡 ${p.missing} 次：核实是否实际出勤，提醒按时打卡`);
+  else if (p.missing) out.push(`缺卡 ${p.missing} 次：提醒按时打卡`);
+  if (p.serious) out.push(`严重迟到 ${p.serious} 次：书面提醒`);
+  if (p.late >= o.frequentIssue) out.push(`迟到 ${p.late} 次（共 ${Math.round(p.lateMin)} 分钟）：口头/书面警告`);
+  if (p.early >= o.frequentIssue) out.push(`早退 ${p.early} 次：核实原因`);
+  if (p.makeup >= o.frequentIssue) out.push(`补卡 ${p.makeup} 次：核查补卡理由`);
+  if ((p.longestStreak || 0) >= o.streakDays) out.push(`连续上班 ${p.longestStreak} 天：安排休息`);
+  if (res.anomalies.some(a => a.name === p.name && /前一天/.test(a.type))) out.push("有一天工时被算得过长：请财务核对");
+  if (res.anomalies.some(a => a.name === p.name && /共用手机/.test(a.type))) out.push("与他人共用手机打卡：核查是否代打卡");
+  return out.join("\n") || "偶有小问题，留意即可";
+}
+
+async function buildReport(ctx, res, o) {
+  const W = 11, L = colName(W - 1);
+  // merged cells can't auto-fit their height, so estimate lines from text length (CJK ≈ 1 char per 13px)
+  const lines = (t, perLine) => String(t).split("\n").reduce((n, seg) => n + Math.max(1, Math.ceil([...seg].length / perLine)), 0);
+  const rows = [], ops = []; // ops: {r, kind, ...}
+  const blank = () => Array(W).fill("");
+  const add = (cells, op) => { const r = blank(); cells.forEach((v, i) => (r[i] = v)); rows.push(r); if (op) ops.push(Object.assign({ r: rows.length }, op)); return rows.length; };
+  const n = l => res.persons.filter(p => p.label === l).length;
+  const sum = k => res.persons.reduce((t, p) => t + (p[k] || 0), 0);
+  const today = new Date(); const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+
+  add(["员工考勤月报"], { kind: "title" });
+  add([`统计期间：${res.period || "—"}　　　数据来源：钉钉考勤（${res.sheet}）　　　制表日期：${ymd}`], { kind: "sub" });
+  add([""]);
+  // overview
+  add(["一、本月概况"], { kind: "h" });
+  add(["员工人数", "", "问题", "需关注", "基本正常", "正常/全勤", "", "旷工(次)", "缺卡(次)", "迟到(次)", "加班(小时)"], { kind: "th" });
+  add([res.persons.length, "", n("问题 Problem"), n("需关注 Watch"), n("基本正常 Mostly OK"), n("全勤 Perfect") + n("正常(有请假) OK, had leave"), "", sum("absent"), sum("missing"), sum("late") + sum("serious"), Math.round(sum("overtimeH"))], { kind: "big" });
+  add([""]);
+  // people to act on
+  const act = res.persons.filter(p => /问题|需关注/.test(p.label));
+  add([`二、需要跟进的员工（${act.length} 人）`], { kind: "h" });
+  add(["姓名", "部门", "评级", "主要问题", "", "", "建议处理", "", "", "", ""], { kind: "th", merge: [[3, 5], [6, 10]] });
+  for (const p of act) { const adv = advice(p, res, o); add([p.name, p.dept, shortLabel(p.label), p.why, "", "", adv, "", "", "", ""], { kind: "td", merge: [[3, 5], [6, 10]], fill: LABEL_FILL[p.label], wrap: true, lines: Math.max(lines(p.why, 15), lines(adv, 34), lines(p.name, 6)) }); }
+  if (!act.length) add(["本月没有需要跟进的员工。"], { kind: "td", merge: [[0, 10]] });
+  add([""]);
+  // key anomalies
+  const g = groupAnoms(res, 2).slice(0, 15);
+  add(["三、重点异常"], { kind: "h" });
+  add(["姓名", "", "异常类型", "", "次数", "日期", "", "", "", "", ""], { kind: "th", merge: [[0, 1], [2, 3], [5, 10]] });
+  for (const a of g) { const d = a.dates.length ? a.dates.join("、") : a.detail; add([a.name, "", a.type, "", a.n, d, "", "", "", "", ""], { kind: "td", merge: [[0, 1], [2, 3], [5, 10]], fill: a.sev >= 3 ? "#F6D5CC" : null, wrap: true, lines: lines(d, 40), center: [4] }); }
+  if (!g.length) add(["本月没有重点异常。"], { kind: "td", merge: [[0, 10]] });
+  add([""]);
+  // everyone
+  add(["四、全体员工一览"], { kind: "h" });
+  add(["姓名", "部门", "评级", "出勤(天)", "工时(小时)", "加班(小时)", "迟到", "早退", "缺卡", "旷工", "请假"], { kind: "th" });
+  for (const p of res.persons) add([p.name, p.dept, shortLabel(p.label), p.days, Math.round(p.hours), Math.round(p.overtimeH * 10) / 10, p.late + p.serious, p.early, p.missing, p.absent, p.leave], { kind: "td", fillA: LABEL_FILL[p.label], num: true });
+  add([""]);
+  add(["说明：问题 = 有旷工或迟到/早退/缺卡合计较多；需关注 = 有一些迟到/早退/缺卡或严重迟到；基本正常 = 偶尔 1–2 次；正常/全勤 = 无异常。详细记录见“异常明细”“每日标签”工作表。"], { kind: "note", merge: [[0, 10]] });
+  add([""]);
+  add(["制表：", "", "", "", "审核：", "", "", "", "批准：", "", ""], { kind: "sign" });
+
+  const s = await writeSheet(ctx, OUT.report, rows, [80, 100, 62, 62, 70, 70, 90, 90, 90, 90, 90]);
+  s.showGridlines = false;
+  const all = s.getRange(`A1:${L}${rows.length}`); all.format.font.name = "PingFang SC"; all.format.font.size = 10; all.format.verticalAlignment = "Center";
+  const box = rg => ["EdgeTop", "EdgeBottom", "EdgeLeft", "EdgeRight", "InsideVertical", "InsideHorizontal"].forEach(e => { const b = rg.format.borders.getItem(e); b.style = "Continuous"; b.color = "#BFAF9C"; });
+  for (const op of ops) {
+    const R = s.getRange(`A${op.r}:${L}${op.r}`);
+    if (op.merge) op.merge.forEach(([a, b]) => s.getRange(`${colName(a)}${op.r}:${colName(b)}${op.r}`).merge(false));
+    switch (op.kind) {
+      case "title": s.getRange(`A${op.r}:${L}${op.r}`).merge(false); R.format.font.size = 20; R.format.font.bold = true; R.format.horizontalAlignment = "Center"; R.format.rowHeight = 34; break;
+      case "sub": s.getRange(`A${op.r}:${L}${op.r}`).merge(false); R.format.horizontalAlignment = "Center"; R.format.font.color = "#6B5D50"; break;
+      case "h": s.getRange(`A${op.r}:${L}${op.r}`).merge(false); R.format.font.size = 13; R.format.font.bold = true; R.format.font.color = "#7A4520"; R.format.rowHeight = 24; break;
+      case "th": R.format.font.bold = true; R.format.fill.color = "#E9D8C6"; R.format.horizontalAlignment = "Center"; R.format.wrapText = true; box(R); break;
+      case "big": R.format.font.size = 16; R.format.font.bold = true; R.format.horizontalAlignment = "Center"; R.format.rowHeight = 28; box(R);
+        s.getRange(`C${op.r}`).format.font.color = "#B4472B"; s.getRange(`D${op.r}`).format.font.color = "#B7791F"; s.getRange(`F${op.r}`).format.font.color = "#2F7D4F"; break;
+      case "td": box(R); if (op.wrap) R.format.wrapText = true; if (op.lines) R.format.rowHeight = Math.max(18, op.lines * 15 + 4); if (op.fill) s.getRange(`C${op.r}`).format.fill.color = op.fill; if (op.fillA) s.getRange(`C${op.r}`).format.fill.color = op.fillA;
+        if (op.num) s.getRange(`D${op.r}:${L}${op.r}`).format.horizontalAlignment = "Center";
+        (op.center || []).forEach(ci => (s.getRange(`${colName(ci)}${op.r}`).format.horizontalAlignment = "Center")); break;
+      case "note": R.format.wrapText = true; R.format.font.size = 9; R.format.font.color = "#6B5D50"; R.format.rowHeight = 30; break;
+      case "sign": R.format.font.size = 11; R.format.rowHeight = 30; R.format.verticalAlignment = "Bottom"; break;
+    }
+  }
+  // overview header row has blank spacer columns (B and G): hide their borders' look by merging
+  const ov = ops.find(o => o.kind === "big").r;
+  [ov - 1, ov].forEach(r => { s.getRange(`A${r}:B${r}`).merge(false); });
+  await ctx.sync();
+  // print setup: A4 landscape, one page wide, centered, page numbers
+  try {
+    if (Office.context.requirements.isSetSupported("ExcelApi", "1.9")) {
+      const pl = s.pageLayout;
+      pl.orientation = Excel.PageOrientation.landscape;
+      pl.paperSize = Excel.PaperType.a4;
+      pl.centerHorizontally = true;
+      pl.zoom = { horizontalFitToPages: 1, verticalFitToPages: 0 };
+      pl.leftMargin = 36; pl.rightMargin = 36; pl.topMargin = 40; pl.bottomMargin = 40;
+      pl.setPrintArea(`A1:${L}${rows.length}`);
+      pl.headersFooters.defaultForAllPages.centerFooter = "第 &P 页，共 &N 页";
+    }
+  } catch (e) { console.warn("page setup skipped", e); }
+  await ctx.sync();
 }
 
 function show(res) {
