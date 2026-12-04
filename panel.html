@@ -1,0 +1,65 @@
+<style>
+  :root { --brand:#9a5b2e; --brand-d:#7a4520; --bg:#fbf7f2; --line:#e7ddd2; --ink:#2b2118; --muted:#7b6d60; --red:#b4472b; --amber:#b7791f; --green:#2f7d4f; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif; color:var(--ink); background:var(--bg); font-size:14px; }
+  header { background:var(--brand); color:#fff; padding:12px 14px; }
+  header h1 { margin:0; font-size:17px; }
+  header p { margin:2px 0 0; font-size:12px; opacity:.85; }
+  main { padding:14px; }
+  .go { width:100%; padding:16px 10px; border:0; border-radius:12px; background:var(--brand); color:#fff; font-size:17px; font-weight:700; cursor:pointer; }
+  .go:disabled { opacity:.55; cursor:default; }
+  .hint { font-size:12px; color:var(--muted); line-height:1.55; margin:8px 2px 0; }
+  .msg { margin-top:12px; padding:10px; border-radius:8px; font-size:13px; display:none; line-height:1.5; }
+  .msg.ok { display:block; background:#e6f3ea; color:var(--green); }
+  .msg.err { display:block; background:#fbe9e4; color:var(--red); }
+  h3 { font-size:13px; margin:18px 0 8px; color:var(--muted); font-weight:600; }
+  .chips { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .chip { background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px; }
+  .chip b { display:block; font-size:20px; font-variant-numeric:tabular-nums; }
+  .chip span { font-size:12px; color:var(--muted); }
+  .chip.r b { color:var(--red); } .chip.a b { color:var(--amber); } .chip.g b { color:var(--green); }
+  ul { list-style:none; padding:0; margin:0; }
+  li { background:#fff; border:1px solid var(--line); border-left:4px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:6px; font-size:13px; line-height:1.45; }
+  li.s3 { border-left-color:var(--red); } li.s2 { border-left-color:var(--amber); } li.s1 { border-left-color:#c9b9a6; }
+  li small { color:var(--muted); display:block; }
+  .row { display:flex; gap:6px; margin-top:10px; }
+  .btn2 { flex:1; padding:9px 6px; border:1px solid var(--brand); color:var(--brand-d); background:#fff; border-radius:8px; font-size:13px; cursor:pointer; }
+  details { margin-top:18px; font-size:13px; }
+  summary { cursor:pointer; color:var(--muted); }
+  .set { display:grid; grid-template-columns:1fr 70px; gap:6px 8px; align-items:center; margin-top:8px; }
+  .set input { width:100%; padding:6px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+  #out { display:none; }
+</style>
+<header>
+  <h1>Seoi6 Finances</h1>
+  <p>钉钉考勤一键分析 · DingTalk attendance check</p>
+</header>
+<main>
+  <button class="go" id="go">一键分析考勤 Analyze attendance</button>
+  <p class="hint">先在 Excel 打开财务导出的钉钉考勤报表，再按上面的按钮。结果会写到新工作表：<b>打印报告</b>（可直接打印给管理层）、<b>考勤分析</b>、<b>异常明细</b>、<b>每日标签</b>。原来的表不会被改动。<br>Open the DingTalk export first, then click. Results go into new sheets, including a print-ready report; your original sheets are not changed.</p>
+  <div class="msg" id="msg"></div>
+
+  <div id="out">
+    <h3 id="period"></h3>
+    <div class="chips" id="chips"></div>
+    <div class="row">
+      <button class="btn2" data-go="打印报告">打印报告 Report</button>
+      <button class="btn2" data-go="考勤分析">员工评级 Staff</button>
+      <button class="btn2" data-go="异常明细">异常 Anomalies</button>
+      <button class="btn2" data-go="每日标签">每日 Daily</button>
+    </div>
+    <h3>最需要注意 Top issues</h3>
+    <ul id="top"></ul>
+  </div>
+
+  <details>
+    <summary>规则设置 Rules</summary>
+    <div class="set">
+      <label for="o1">超长班（小时）Long shift, hours ≥</label><input id="o1" type="number" step="0.5" />
+      <label for="o2">工时过短（小时）Very short day, hours &lt;</label><input id="o2" type="number" step="0.5" />
+      <label for="o3">“经常”= 每月几次 “Often” = times a month ≥</label><input id="o3" type="number" step="1" />
+      <label for="o4">连续上班提醒（天）Days in a row without rest ≥</label><input id="o4" type="number" step="1" />
+    </div>
+    <p class="hint">评级 Labels: <b>问题 Problem</b> = 有旷工，或迟到/早退/缺卡合计 ≥ 2×“经常”；<b>需关注 Watch</b> = 合计 ≥ “经常”，或有严重迟到；<b>基本正常 Mostly OK</b> = 偶尔 1–2 次；<b>全勤 Perfect</b> = 没有任何异常和请假。</p>
+  </details>
+</main>
