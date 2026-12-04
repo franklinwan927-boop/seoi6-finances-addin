@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+  xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+  xsi:type="TaskPaneApp">
+  <Id>8466b79b-b6c7-402d-9d6d-7724e9c0a711</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>Seoi6 Bakery</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="Seoi6 Finances" />
+  <Description DefaultValue="Staff clock-in/out (考勤) and weekly hours for the bakery." />
+  <IconUrl DefaultValue="https://franklinwan927-boop.github.io/seoi6-finances-addin/assets/icon-32.png" />
+  <HighResolutionIconUrl DefaultValue="https://franklinwan927-boop.github.io/seoi6-finances-addin/assets/icon-80.png" />
+  <SupportUrl DefaultValue="https://franklinwan927-boop.github.io/seoi6-finances-addin/" />
+  <AppDomains>
+    <AppDomain>https://franklinwan927-boop.github.io</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Workbook" />
+  </Hosts>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://franklinwan927-boop.github.io/seoi6-finances-addin/taskpane.html" />
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Workbook">
+        <DesktopFormFactor>
+          <GetStarted>
+            <Title resid="GetStarted.Title" />
+            <Description resid="GetStarted.Desc" />
+            <LearnMoreUrl resid="Taskpane.Url" />
+          </GetStarted>
+          <FunctionFile resid="Taskpane.Url" />
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="Seoi6.Group">
+                <Label resid="Group.Label" />
+                <Icon>
+                  <bt:Image size="16" resid="Icon.16" />
+                  <bt:Image size="32" resid="Icon.32" />
+                  <bt:Image size="80" resid="Icon.80" />
+                </Icon>
+                <Control xsi:type="Button" id="Seoi6.OpenPane">
+                  <Label resid="Button.Label" />
+                  <Supertip>
+                    <Title resid="Button.Label" />
+                    <Description resid="Button.Tip" />
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16" />
+                    <bt:Image size="32" resid="Icon.32" />
+                    <bt:Image size="80" resid="Icon.80" />
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>Seoi6Pane</TaskpaneId>
+                    <SourceLocation resid="Taskpane.Url" />
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Icon.16" DefaultValue="https://franklinwan927-boop.github.io/seoi6-finances-addin/assets/icon-16.png" />
+        <bt:Image id="Icon.32" DefaultValue="https://franklinwan927-boop.github.io/seoi6-finances-addin/assets/icon-32.png" />
+        <bt:Image id="Icon.80" DefaultValue="https://franklinwan927-boop.github.io/seoi6-finances-addin/assets/icon-80.png" />
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Taskpane.Url" DefaultValue="https://franklinwan927-boop.github.io/seoi6-finances-addin/taskpane.html" />
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="GetStarted.Title" DefaultValue="Seoi6 Finances is ready" />
+        <bt:String id="Group.Label" DefaultValue="Seoi6 Finances" />
+        <bt:String id="Button.Label" DefaultValue="考勤 Attendance" />
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="GetStarted.Desc" DefaultValue="Click 考勤 Attendance on the Home tab to clock staff in and out." />
+        <bt:String id="Button.Tip" DefaultValue="Open Seoi6 Finances: staff clock-in/out and weekly hours." />
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

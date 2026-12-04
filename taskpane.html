@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Seoi6 Finances</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  :root { --brand:#9a5b2e; --brand-d:#7a4520; --bg:#fbf7f2; --line:#e7ddd2; --ink:#2b2118; --muted:#7b6d60; --ok:#2f7d4f; --warn:#b4472b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif; color:var(--ink); background:var(--bg); font-size:14px; }
+  header { background:var(--brand); color:#fff; padding:12px 14px; }
+  header h1 { margin:0; font-size:17px; }
+  header p { margin:2px 0 0; font-size:12px; opacity:.85; }
+  nav { display:flex; border-bottom:1px solid var(--line); background:#fff; }
+  nav button { flex:1; border:0; background:none; padding:10px 4px; font-size:13px; color:var(--muted); cursor:pointer; border-bottom:3px solid transparent; }
+  nav button.on { color:var(--brand-d); border-bottom-color:var(--brand); font-weight:600; }
+  section { display:none; padding:14px; }
+  section.on { display:block; }
+  label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  select, input { width:100%; padding:9px; font-size:15px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .row { display:flex; gap:8px; margin-top:12px; }
+  .btn { flex:1; padding:14px 8px; border:0; border-radius:10px; font-size:16px; font-weight:600; color:#fff; cursor:pointer; }
+  .in { background:var(--ok); } .out { background:var(--warn); } .plain { background:var(--brand); font-size:14px; padding:10px; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  #clock { font-size:30px; font-weight:700; text-align:center; margin:4px 0 0; font-variant-numeric:tabular-nums; }
+  #today { text-align:center; color:var(--muted); font-size:12px; }
+  .msg { margin-top:12px; padding:10px; border-radius:8px; font-size:13px; display:none; }
+  .msg.ok { display:block; background:#e6f3ea; color:var(--ok); }
+  .msg.err { display:block; background:#fbe9e4; color:var(--warn); }
+  h3 { font-size:13px; margin:18px 0 6px; color:var(--muted); font-weight:600; }
+  ul { list-style:none; padding:0; margin:0; }
+  li { background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; }
+  li small { color:var(--muted); }
+  li button { border:0; background:none; color:var(--warn); cursor:pointer; font-size:13px; }
+  .empty { color:var(--muted); font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; background:#fff; }
+  th, td { padding:6px; border-bottom:1px solid var(--line); text-align:left; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .hint { font-size:12px; color:var(--muted); margin-top:10px; line-height:1.5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Seoi6 Finances</h1>
+  <p>考勤 · Attendance &amp; hours</p>
+</header>
+<nav>
+  <button data-tab="punch" class="on">打卡 Clock</button>
+  <button data-tab="week">每周 Weekly</button>
+  <button data-tab="staff">员工 Staff</button>
+</nav>
+
+<section id="punch" class="on">
+  <div id="clock">--:--</div>
+  <div id="today"></div>
+  <label for="who">员工 Staff member</label>
+  <select id="who"></select>
+  <div class="row">
+    <button class="btn in" id="btnIn">上班 Clock in</button>
+    <button class="btn out" id="btnOut">下班 Clock out</button>
+  </div>
+  <div class="msg" id="punchMsg"></div>
+  <h3>现在在班 On shift now</h3>
+  <ul id="onShift"><li class="empty">—</li></ul>
+</section>
+
+<section id="week">
+  <label for="weekPick">选择一周 Week starting (Monday)</label>
+  <input type="date" id="weekPick" />
+  <div class="row"><button class="btn plain" id="btnWeek">计算 Show hours</button></div>
+  <div id="weekOut" style="margin-top:12px"></div>
+  <div class="row"><button class="btn plain" id="btnSummary">生成汇总表 Build "Weekly Hours" sheet</button></div>
+  <div class="msg" id="weekMsg"></div>
+  <p class="hint">Hours come from the <b>Attendance</b> sheet. Pay = hours × hourly rate from the <b>Staff</b> sheet. You can fix any time directly in the Attendance sheet and the totals follow.</p>
+</section>
+
+<section id="staff">
+  <label for="newName">姓名 Name</label>
+  <input id="newName" placeholder="e.g. 阿明 / Ming" />
+  <label for="newRate">时薪 Hourly rate (optional)</label>
+  <input id="newRate" type="number" step="0.01" min="0" placeholder="e.g. 60" />
+  <div class="row"><button class="btn plain" id="btnAdd">添加员工 Add staff</button></div>
+  <div class="msg" id="staffMsg"></div>
+  <h3>员工名单 Staff list</h3>
+  <ul id="staffList"><li class="empty">—</li></ul>
+</section>
+
+<script>
+const ATT = "Attendance", STAFF = "Staff", WEEK = "Weekly Hours";
+const ATT_HEAD = [["Date 日期", "Name 姓名", "Clock in 上班", "Clock out 下班", "Hours 工时", "Note 备注"]];
+const STAFF_HEAD = [["Name 姓名", "Hourly rate 时薪"]];
+
+// ---- time helpers: Excel stores local date/time as days since 1899-12-30 ----
+const toSerial = d => (d.getTime() - d.getTimezoneOffset() * 60000) / 86400000 + 25569;
+const fromSerial = s => { const ms = Math.round((s - 25569) * 86400) * 1000; const d = new Date(ms); return new Date(ms + d.getTimezoneOffset() * 60000); };
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const monday = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const k = (x.getDay() + 6) % 7; x.setDate(x.getDate() - k); return x; };
+
+function say(id, text, ok = true) { const el = document.getElementById(id); el.textContent = text; el.className = "msg " + (ok ? "ok" : "err"); clearTimeout(el._t); el._t = setTimeout(() => (el.className = "msg"), 6000); }
+
+// ---- make sure the sheets exist ----
+async function ensureSheets(ctx) {
+  const sheets = ctx.workbook.worksheets; sheets.load("items/name"); await ctx.sync();
+  const names = sheets.items.map(s => s.name);
+  if (!names.includes(STAFF)) {
+    const s = sheets.add(STAFF); s.getRange("A1:B1").values = STAFF_HEAD; s.getRange("A1:B1").format.font.bold = true;
+    s.getRange("A:A").format.columnWidth = 120; s.getRange("B:B").format.columnWidth = 100;
+  }
+  if (!names.includes(ATT)) {
+    const s = sheets.add(ATT); const h = s.getRange("A1:F1"); h.values = ATT_HEAD; h.format.font.bold = true; h.format.fill.color = "#F3E6D8";
+    s.getRange("A:A").numberFormat = [["yyyy-mm-dd"]]; s.getRange("C:D").numberFormat = [["hh:mm"]]; s.getRange("E:E").numberFormat = [["0.00"]];
+    s.getRange("A1:F1").numberFormat = [["@", "@", "@", "@", "@", "@"]];
+    s.getRange("A:F").format.columnWidth = 95; s.freezePanes.freezeRows(1);
+  }
+  await ctx.sync();
+}
+
+async function readRows(ctx, name) {
+  const r = ctx.workbook.worksheets.getItem(name).getUsedRange(); r.load("values"); await ctx.sync();
+  return r.values.slice(1); // skip header
+}
+
+async function getStaff(ctx) {
+  return (await readRows(ctx, STAFF)).filter(r => String(r[0]).trim()).map(r => ({ name: String(r[0]).trim(), rate: Number(r[1]) || 0 }));
+}
+
+// ---- refresh UI ----
+async function refresh() {
+  await Excel.run(async ctx => {
+    await ensureSheets(ctx);
+    const staff = await getStaff(ctx);
+    const att = await readRows(ctx, ATT);
+    const sel = document.getElementById("who"); const cur = sel.value;
+    sel.innerHTML = staff.length ? staff.map(s => `<option>${esc(s.name)}</option>`).join("") : `<option value="">请先在“员工”添加 Add staff first</option>`;
+    if (staff.some(s => s.name === cur)) sel.value = cur;
+    // on shift = rows with clock in and no clock out
+    const open = att.filter(r => r[1] && r[2] !== "" && r[3] === "");
+    document.getElementById("onShift").innerHTML = open.length
+      ? open.map(r => `<li><span>${esc(r[1])}</span><small>since ${hm(fromSerial(Number(r[0]) + Number(r[2]) % 1))}</small></li>`).join("")
+      : `<li class="empty">没有人在班 Nobody clocked in</li>`;
+    document.getElementById("staffList").innerHTML = staff.length
+      ? staff.map(s => `<li><span>${esc(s.name)} <small>${s.rate ? "· " + s.rate + "/h" : ""}</small></span><button data-del="${esc(s.name)}">删除 Remove</button></li>`).join("")
+      : `<li class="empty">还没有员工 No staff yet</li>`;
+  });
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ---- clock in / out ----
+async function clockIn() {
+  const who = document.getElementById("who").value; if (!who) return say("punchMsg", "请先添加员工 Add a staff member first", false);
+  await Excel.run(async ctx => {
+    await ensureSheets(ctx);
+    const att = await readRows(ctx, ATT);
+    if (att.some(r => r[1] === who && r[2] !== "" && r[3] === "")) { say("punchMsg", `${who} 已经在班 is already clocked in`, false); return; }
+    const now = new Date(), s = toSerial(now), day = Math.floor(s);
+    const sheet = ctx.workbook.worksheets.getItem(ATT); const used = sheet.getUsedRange(); used.load("rowCount"); await ctx.sync();
+    const row = used.rowCount + 1;
+    sheet.getRange(`A${row}:D${row}`).values = [[day, who, s - day, ""]];
+    sheet.getRange(`E${row}`).formulas = [[`=IF(OR(C${row}="",D${row}=""),"",ROUND(MOD(D${row}-C${row},1)*24,2))`]];
+    await ctx.sync();
+    say("punchMsg", `✓ ${who} 上班 clocked in at ${hm(now)}`);
+  });
+  refresh();
+}
+
+async function clockOut() {
+  const who = document.getElementById("who").value; if (!who) return;
+  await Excel.run(async ctx => {
+    await ensureSheets(ctx);
+    const att = await readRows(ctx, ATT);
+    let idx = -1; for (let i = att.length - 1; i >= 0; i--) if (att[i][1] === who && att[i][2] !== "" && att[i][3] === "") { idx = i; break; }
+    if (idx < 0) { say("punchMsg", `${who} 还没上班 hasn't clocked in`, false); return; }
+    const now = new Date(), s = toSerial(now), row = idx + 2;
+    ctx.workbook.worksheets.getItem(ATT).getRange(`D${row}`).values = [[s - Math.floor(s)]];
+    await ctx.sync();
+    const start = fromSerial(Number(att[idx][0]) + Number(att[idx][2]));
+    let h = (now - start) / 3600000; if (h < 0) h += 24;
+    say("punchMsg", `✓ ${who} 下班 clocked out at ${hm(now)} · ${h.toFixed(2)} h`);
+  });
+  refresh();
+}
+
+// ---- weekly totals ----
+async function weekTotals(ctx, startDate) {
+  const staff = await getStaff(ctx); const att = await readRows(ctx, ATT);
+  const a = toSerial(startDate), b = a + 7; const rate = Object.fromEntries(staff.map(s => [s.name, s.rate]));
+  const tot = {};
+  for (const r of att) {
+    const d = Number(r[0]), h = Number(r[4]);
+    if (!r[1] || r[4] === "" || isNaN(h) || d < a || d >= b) continue;
+    tot[r[1]] = (tot[r[1]] || 0) + h;
+  }
+  return Object.entries(tot).sort().map(([name, hours]) => ({ name, hours, rate: rate[name] || 0, pay: hours * (rate[name] || 0) }));
+}
+
+async function showWeek() {
+  const v = document.getElementById("weekPick").value; if (!v) return;
+  const [y, m, d] = v.split("-").map(Number); const start = monday(new Date(y, m - 1, d));
+  document.getElementById("weekPick").value = ymd(start);
+  await Excel.run(async ctx => {
+    await ensureSheets(ctx);
+    const rows = await weekTotals(ctx, start);
+    const th = rows.reduce((t, r) => t + r.hours, 0), tp = rows.reduce((t, r) => t + r.pay, 0);
+    document.getElementById("weekOut").innerHTML = rows.length
+      ? `<table><tr><th>姓名 Name</th><th class="n">工时 Hours</th><th class="n">工资 Pay</th></tr>${rows.map(r => `<tr><td>${esc(r.name)}</td><td class="n">${r.hours.toFixed(2)}</td><td class="n">${r.rate ? r.pay.toFixed(2) : "—"}</td></tr>`).join("")}<tr><th>合计 Total</th><th class="n">${th.toFixed(2)}</th><th class="n">${tp ? tp.toFixed(2) : "—"}</th></tr></table>`
+      : `<p class="empty">这一周没有记录 No hours this week</p>`;
+  });
+}
+
+async function buildSummary() {
+  await Excel.run(async ctx => {
+    await ensureSheets(ctx);
+    const att = await readRows(ctx, ATT);
+    const weeks = [...new Set(att.filter(r => r[0] !== "" && !isNaN(Number(r[0]))).map(r => ymd(monday(fromSerial(Number(r[0]))))))].sort().reverse();
+    const out = [["Week starting 周一", "Name 姓名", "Hours 工时", "Hourly rate 时薪", "Pay 工资"]];
+    for (const w of weeks) {
+      const [y, m, d] = w.split("-").map(Number); const start = new Date(y, m - 1, d);
+      for (const r of await weekTotals(ctx, start)) out.push([Math.floor(toSerial(start)), r.name, Math.round(r.hours * 100) / 100, r.rate || "", r.rate ? Math.round(r.pay * 100) / 100 : ""]);
+    }
+    const sheets = ctx.workbook.worksheets; const old = sheets.getItemOrNullObject(WEEK); await ctx.sync();
+    if (!old.isNullObject) old.delete();
+    const s = sheets.add(WEEK);
+    const rng = s.getRange(`A1:E${out.length}`); rng.values = out;
+    s.getRange("A1:E1").format.font.bold = true; s.getRange("A1:E1").format.fill.color = "#F3E6D8";
+    if (out.length > 1) { s.getRange(`A2:A${out.length}`).numberFormat = out.slice(1).map(() => ["yyyy-mm-dd"]); s.getRange(`C2:E${out.length}`).numberFormat = out.slice(1).map(() => ["0.00", "0.00", "0.00"]); }
+    s.getRange("A:E").format.columnWidth = 100; s.activate();
+    await ctx.sync();
+    say("weekMsg", `✓ "Weekly Hours" sheet updated (${weeks.length} weeks)`);
+  });
+}
+
+// ---- staff ----
+async function addStaff() {
+  const name = document.getElementById("newName").value.trim(), rate = document.getElementById("newRate").value;
+  if (!name) return say("staffMsg", "请输入姓名 Enter a name", false);
+  await Excel.run(async ctx => {
+    await ensureSheets(ctx);
+    if ((await getStaff(ctx)).some(s => s.name === name)) { say("staffMsg", `${name} 已存在 already on the list`, false); return; }
+    const sheet = ctx.workbook.worksheets.getItem(STAFF); const used = sheet.getUsedRange(); used.load("rowCount"); await ctx.sync();
+    sheet.getRange(`A${used.rowCount + 1}:B${used.rowCount + 1}`).values = [[name, rate === "" ? "" : Number(rate)]];
+    await ctx.sync();
+    say("staffMsg", `✓ 已添加 Added ${name}`);
+    document.getElementById("newName").value = ""; document.getElementById("newRate").value = "";
+  });
+  refresh();
+}
+
+async function removeStaff(name) {
+  await Excel.run(async ctx => {
+    const rows = await readRows(ctx, STAFF); const i = rows.findIndex(r => String(r[0]).trim() === name); if (i < 0) return;
+    ctx.workbook.worksheets.getItem(STAFF).getRange(`A${i + 2}:B${i + 2}`).delete("Up"); await ctx.sync();
+    say("staffMsg", `已删除 Removed ${name} (past attendance kept)`);
+  });
+  refresh();
+}
+
+function guard(fn) { return async (...a) => { try { await fn(...a); } catch (e) { console.error(e); say("punchMsg", "出错了 Error: " + e.message, false); say("weekMsg", "Error: " + e.message, false); say("staffMsg", "Error: " + e.message, false); } }; }
+
+Office.onReady(() => {
+  document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("nav button, section").forEach(x => x.classList.remove("on"));
+    b.classList.add("on"); document.getElementById(b.dataset.tab).classList.add("on");
+  });
+  document.getElementById("btnIn").onclick = guard(clockIn);
+  document.getElementById("btnOut").onclick = guard(clockOut);
+  document.getElementById("btnAdd").onclick = guard(addStaff);
+  document.getElementById("btnWeek").onclick = guard(showWeek);
+  document.getElementById("btnSummary").onclick = guard(buildSummary);
+  document.getElementById("staffList").onclick = e => { const n = e.target.dataset && e.target.dataset.del; if (n) guard(removeStaff)(n); };
+  document.getElementById("weekPick").value = ymd(monday(new Date()));
+  const tick = () => { const n = new Date(); document.getElementById("clock").textContent = hm(n) + ":" + pad(n.getSeconds()); document.getElementById("today").textContent = n.toLocaleDateString("zh-CN", { weekday: "long", year: "numeric", month: "long", day: "numeric" }); };
+  tick(); setInterval(tick, 1000);
+  guard(refresh)();
+});
+</script>
+</body>
+</html>
