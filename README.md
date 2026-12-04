@@ -1,0 +1,1 @@
+# seoi6-finances-addin
