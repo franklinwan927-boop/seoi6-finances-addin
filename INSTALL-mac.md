@@ -21,14 +21,17 @@ https://franklinwan927-boop.github.io/seoi6-finances-addin/manifest.xml
    If you don't see it: **Insert > Add-ins > My Add-ins**, then under "Developer Add-ins" pick **Seoi6 Finances**.
 3. The Seoi6 Finances panel opens on the right.
 
-## Using it every day
-- **员工 Staff tab:** add each staff member once (hourly rate is optional, used to estimate pay).
-- **打卡 Clock tab:** pick a name, press **上班 Clock in** when they arrive and **下班 Clock out** when they leave. "On shift now" shows who is in.
-- **每周 Weekly tab:** pick a week to see hours and pay per person, or press **Build "Weekly Hours" sheet** for a table of every week.
+## Using it every month
+1. Open the DingTalk (钉钉) attendance export your finance person sends (e.g. 考勤报表_20261001-20261031.xlsx).
+2. Click **考勤 Attendance** on the Home tab (or the brown "S" under Add-ins).
+3. Press **一键分析考勤 Analyze attendance**.
 
-The add-in writes into three sheets in your workbook: **Staff**, **Attendance** and **Weekly Hours**. You can correct a time directly in the Attendance sheet; hours recalculate by themselves. Your data stays in your own Excel file and is never sent anywhere.
+It reads the 每日统计 sheet (and 原始记录 if present) and writes three new sheets:
+- **考勤分析**: one row per person with a label: 问题 Problem / 需关注 Watch / 基本正常 Mostly OK / 正常(有请假) / 全勤 Perfect, plus days, hours, overtime, late, early leave, missed punches, absences, leave.
+- **异常明细**: every anomaly, most serious first (absent, missed punches, very late, clock-in carried over from the night before, very long shifts, often late, many days without rest, off-site punches, a phone shared by two people).
+- **每日标签**: one row per person per day with a plain label.
 
-Keep using the same workbook so the history stays in one place. Save it as usual (Command + S).
+Your original sheets are never changed. Thresholds (long shift hours, what counts as "often", etc.) are under **规则设置 Rules** in the panel.
 
 ## If something goes wrong
 - Panel is blank: check you're online (the panel loads from the web), then close and reopen it.
